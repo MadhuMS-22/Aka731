@@ -9,6 +9,16 @@ export const submitRound3 = async (req, res) => {
         const finalTeamId = teamId || (req.user && (req.user.teamId || req.user.id));
         if (!finalTeamId) return res.status(400).json({ message: "teamId required" });
 
+        console.log('🚀 Round 3 submission received:', {
+            teamId: finalTeamId,
+            score,
+            timeTaken,
+            selectedProgram: selectedProgram?.substring(0, 100) + '...',
+            questionOrder,
+            questionOrderName
+        });
+
+
         // Save to Team document (update fields for round3)
         const updated = await Team.findByIdAndUpdate(
             finalTeamId,
@@ -29,6 +39,13 @@ export const submitRound3 = async (req, res) => {
         );
 
         if (!updated) return res.status(404).json({ message: "Team not found" });
+
+        console.log('✅ Round 3 submission completed:', {
+            teamId: finalTeamId,
+            round3Completed: updated.round3Completed,
+            competitionStatus: updated.competitionStatus
+        });
+
         return res.json({ message: "Round 3 result saved", team: updated });
     } catch (err) {
         console.error("round3Controller.submitRound3:", err);
@@ -54,9 +71,19 @@ export const getRound3Scores = async (req, res) => {
 // @access  Private (Admin)
 export const getAllRound3Results = async (req, res) => {
     try {
-        const teams = await Team.find({ round3Completed: true })
-            .select('teamName members leader round3Score round3Time round3SubmittedAt round3QuestionOrderName round3Program round3QuestionResults round3IndividualScores')
+        // Get teams that are selected for Round 3 (have access to Round 3)
+        const teams = await Team.find({
+            competitionStatus: 'Selected',
+            isActive: true
+        })
+            .select('teamName members leader round3Score round3Time round3SubmittedAt round3QuestionOrderName round3Program round3QuestionResults round3IndividualScores round3Completed')
             .sort({ round3Score: -1, round3Time: 1 });
+
+        console.log('🔍 Round 3 admin results:', {
+            totalTeams: teams.length,
+            teamsWithData: teams.filter(t => t.round3Completed).length,
+            teamsWithoutData: teams.filter(t => !t.round3Completed).length
+        });
 
         res.status(200).json({
             success: true,

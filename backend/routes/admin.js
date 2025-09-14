@@ -554,7 +554,6 @@ const validateAdminToken = async (req, res) => {
 
 router.get('/validate', adminAuth, validateAdminToken);
 router.put('/teams/:id/status', adminAuth, updateTeamStatus);
-router.post('/announceResults', adminAuth, announceResults);
 router.post('/start/:round', adminAuth, startRound);
 router.get('/stats', adminAuth, getCompetitionStats);
 router.get('/round-codes', adminAuth, getRoundCodes);
@@ -860,7 +859,17 @@ const resetTeam = async (req, res) => {
                     q1: 0,
                     q2: 0,
                     q3: 0
-                }
+                },
+                // Reset Round 3 specific fields
+                round3Score: 0,
+                round3Time: 0,
+                round3Program: '',
+                round3QuestionOrder: null,
+                round3QuestionOrderName: '',
+                round3QuestionResults: [],
+                round3IndividualScores: [],
+                round3Completed: false,
+                round3SubmittedAt: null
             },
             { new: true }
         ).select('-password');
@@ -871,6 +880,15 @@ const resetTeam = async (req, res) => {
                 message: 'Team not found'
             });
         }
+
+        console.log('🔄 Team reset completed:', {
+            teamId: teamId,
+            teamName: updatedTeam.teamName,
+            competitionStatus: updatedTeam.competitionStatus,
+            round3Completed: updatedTeam.round3Completed,
+            round3Score: updatedTeam.round3Score,
+            round3Time: updatedTeam.round3Time
+        });
 
         // Delete all submissions for this team
         await Submission.deleteMany({ team: teamId });
@@ -942,12 +960,27 @@ const resetAllTeams = async (req, res) => {
                     q1: 0,
                     q2: 0,
                     q3: 0
-                }
+                },
+                // Reset Round 3 specific fields
+                round3Score: 0,
+                round3Time: 0,
+                round3Program: '',
+                round3QuestionOrder: null,
+                round3QuestionOrderName: '',
+                round3QuestionResults: [],
+                round3IndividualScores: [],
+                round3Completed: false,
+                round3SubmittedAt: null
             }
         );
 
         // Delete all submissions
         await Submission.deleteMany({});
+
+        console.log('🔄 All teams reset completed:', {
+            teamsReset: result.modifiedCount,
+            submissionsDeleted: 'All submissions cleared'
+        });
 
         res.status(200).json({
             success: true,
@@ -999,8 +1032,61 @@ router.post('/resetAllTeams', adminAuth, resetAllTeams);
 router.post('/resetAnnouncedResults', adminAuth, resetAnnouncedResults);
 router.patch('/updateStatus/:teamId', adminAuth, updateTeamStatusNew);
 router.post('/announceResults', adminAuth, announceResults);
+router.post('/announce/:round', adminAuth, (req, res) => {
+    // Route handler that matches frontend expectation - delegates to announceResults
+    req.body = { round: req.params.round };
+    return announceResults(req, res);
+});
+// @desc    Select teams for Round 3 (Admin only)
+// @route   POST /api/admin/selectTeams
+// @access  Private (Admin)
+const selectTeams = async (req, res) => {
+    try {
+        const { selectedTeamIds } = req.body;
+
+        if (!Array.isArray(selectedTeamIds)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Selected team IDs must be an array'
+            });
+        }
+
+        if (selectedTeamIds.length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: 'Please select at least one team'
+            });
+        }
+
+        // Update selected teams to "Selected" status
+        const selectedResult = await Team.updateMany(
+            {
+                _id: { $in: selectedTeamIds },
+                isActive: true
+            },
+            { competitionStatus: 'Selected' }
+        );
+
+        res.status(200).json({
+            success: true,
+            message: 'Teams selected successfully',
+            data: {
+                selectedCount: selectedResult.modifiedCount
+            }
+        });
+
+    } catch (error) {
+        console.error('Select teams error:', error);
+        res.status(500).json({
+            success: false,
+            message: 'Server error while selecting teams'
+        });
+    }
+};
+
 router.get('/teamManagement', adminAuth, getTeamManagementData);
 router.get('/round/:roundNumber/teams', adminAuth, getRoundTeams);
 router.post('/round/:roundNumber/select', adminAuth, processRoundSelection);
+router.post('/selectTeams', adminAuth, selectTeams);
 
 export default router;

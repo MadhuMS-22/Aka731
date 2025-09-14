@@ -4,6 +4,7 @@ import apiService from '../services/api'
 import adminAuthService from '../services/adminAuthService';
 import round3Service from '../services/round3Service';
 import Round2AdminDashboard from '../components/Round2AdminDashboard';
+import questionsData from '../rounds/Round3/questions.json';
 
 const AdminPage = () => {
     const navigate = useNavigate();
@@ -24,9 +25,7 @@ const AdminPage = () => {
         }
     });
     const [announcedRounds, setAnnouncedRounds] = useState({
-        round1: false,
-        round2: false,
-        round3: false
+        round2: false
     });
     const [stats, setStats] = useState({
         totalTeams: 0,
@@ -220,15 +219,6 @@ const AdminPage = () => {
     };
 
 
-    const handleAnnounceRound1 = async () => {
-        try {
-            const response = await adminApiCall('/admin/announce/1', { method: 'POST' });
-            alert(response.message || 'Round 1 results announced!');
-        } catch (error) {
-            console.error('Error announcing round 1 results:', error);
-            alert('Error announcing round 1 results');
-        }
-    };
 
 
     const handleStartRound2 = async () => {
@@ -346,18 +336,10 @@ const AdminPage = () => {
 
     const getStatusColor = (status) => {
         switch (status) {
-            case 'Registered':
-                return 'bg-yellow-500/20 text-yellow-300';
-            case 'Round1':
-                return 'bg-blue-500/20 text-blue-300';
-            case 'Round2':
-                return 'bg-green-500/20 text-green-300';
-            case 'Round3':
-                return 'bg-purple-500/20 text-purple-300';
-            case 'Eliminated':
-                return 'bg-red-500/20 text-red-300';
             case 'Selected':
                 return 'bg-emerald-500/20 text-emerald-300';
+            case 'Not Selected':
+                return 'bg-red-500/20 text-red-300';
             default:
                 return 'bg-gray-500/20 text-gray-300';
         }
@@ -365,20 +347,12 @@ const AdminPage = () => {
 
     const getStatusText = (status) => {
         switch (status) {
-            case 'Registered':
-                return 'REGISTERED';
-            case 'Round1':
-                return 'ROUND 1';
-            case 'Round2':
-                return 'ROUND 2';
-            case 'Round3':
-                return 'ROUND 3';
-            case 'Eliminated':
-                return 'ELIMINATED';
             case 'Selected':
                 return 'SELECTED';
+            case 'Not Selected':
+                return 'NOT SELECTED';
             default:
-                return 'UNKNOWN';
+                return 'NOT SELECTED';
         }
     };
 
@@ -449,13 +423,17 @@ const AdminPage = () => {
 
             const response = await round3Service.fetchRound3Results();
 
-            // Sort teams by: 1) Score (highest first), 2) Time (fastest first)
+            // Sort teams by: 1) Completed first, 2) Score (highest first), 3) Time (fastest first)
             const sortedTeams = (response.data.teams || []).sort((a, b) => {
-                // Primary sort: Score (highest first)
+                // Primary sort: Completed teams first
+                if (a.round3Completed !== b.round3Completed) {
+                    return b.round3Completed - a.round3Completed;
+                }
+                // Secondary sort: Score (highest first)
                 if (b.round3Score !== a.round3Score) {
                     return (b.round3Score || 0) - (a.round3Score || 0);
                 }
-                // Secondary sort: Time (fastest first)
+                // Tertiary sort: Time (fastest first)
                 return (a.round3Time || 0) - (b.round3Time || 0);
             });
 
@@ -551,9 +529,7 @@ const AdminPage = () => {
             setDataLoading(true);
             // Reset announced rounds state
             setAnnouncedRounds({
-                round1: false,
-                round2: false,
-                round3: false
+                round2: false
             });
 
             const response = await adminApiCall('/admin/teamManagement');
@@ -563,32 +539,20 @@ const AdminPage = () => {
 
                 // Check which rounds have been announced based on team data
                 const teams = response.data.teams;
-                // Round 1 is announced if any team has moved past Round1 status with resultsAnnounced
-                const round1Announced = teams.some(team =>
-                    team.resultsAnnounced && ['Round2', 'Round3', 'Selected', 'Eliminated'].includes(team.competitionStatus)
-                );
                 // Round 2 is announced if any team has moved past Round2 status with resultsAnnounced
                 const round2Announced = teams.some(team =>
                     team.resultsAnnounced && ['Round3', 'Selected', 'Eliminated'].includes(team.competitionStatus)
                 );
-                // Round 3 is announced if any team has moved to Selected or Eliminated status with resultsAnnounced
-                const round3Announced = teams.some(team =>
-                    team.resultsAnnounced && ['Selected', 'Eliminated'].includes(team.competitionStatus)
-                );
 
                 setAnnouncedRounds({
-                    round1: round1Announced,
-                    round2: round2Announced,
-                    round3: round3Announced
+                    round2: round2Announced
                 });
             }
         } catch (error) {
             console.error('Error fetching team management data:', error);
             // Reset announced rounds when API fails
             setAnnouncedRounds({
-                round1: false,
-                round2: false,
-                round3: false
+                round2: false
             });
 
             // Don't clear existing data on API failure - keep current team list
@@ -657,7 +621,6 @@ const AdminPage = () => {
     const getEligibleTeamsForAdvancement = () => {
         if (!teamManagementData?.teams) return [];
         return teamManagementData.teams.filter(team =>
-            team.competitionStatus !== 'Eliminated' &&
             team.competitionStatus !== 'Selected'
         );
     };
@@ -669,40 +632,15 @@ const AdminPage = () => {
                 return;
             }
 
-            // Determine which round to advance to based on selected teams' current status
-            const selectedTeamData = teamManagementData.teams.filter(team => selectedTeams.includes(team._id));
-            const statuses = [...new Set(selectedTeamData.map(team => team.competitionStatus))];
-
-            if (statuses.length > 1) {
-                alert('Please select teams from the same round only');
-                return;
-            }
-
-            let roundNumber;
-            switch (statuses[0]) {
-                case 'Registered':
-                    roundNumber = 1;
-                    break;
-                case 'Round1':
-                    roundNumber = 2;
-                    break;
-                case 'Round2':
-                    roundNumber = 3;
-                    break;
-                default:
-                    alert('Selected teams cannot be advanced');
-                    return;
-            }
-
-            if (window.confirm(`Are you sure you want to advance ${selectedTeams.length} teams to Round ${roundNumber} and eliminate the rest?`)) {
+            if (window.confirm(`Are you sure you want to select ${selectedTeams.length} teams for Round 3? Unselected teams will not be able to access Round 3.`)) {
                 setSelectionLoading(true);
-                const response = await adminApiCall(`/admin/round/${roundNumber}/select`, {
+                const response = await adminApiCall('/admin/selectTeams', {
                     method: 'POST',
                     body: JSON.stringify({ selectedTeamIds: selectedTeams })
                 });
 
                 if (response.success) {
-                    alert(`Round ${roundNumber} selection completed! ${response.data.selectedCount} teams advanced, ${response.data.eliminatedCount} teams eliminated.`);
+                    alert(`Team selection completed! ${response.data.selectedCount} teams selected for Round 3.`);
                     setSelectedTeams([]);
                     await fetchTeamManagementData();
                 } else {
@@ -728,9 +666,7 @@ const AdminPage = () => {
                 if (response.success) {
                     // Reset announced rounds state
                     setAnnouncedRounds({
-                        round1: false,
-                        round2: false,
-                        round3: false
+                        round2: false
                     });
 
                     alert(`All teams have been reset successfully! ${response.data.teamsReset} teams are now back to "Registered" status.`);
@@ -761,9 +697,7 @@ const AdminPage = () => {
                 if (response.success) {
                     // Reset frontend state
                     setAnnouncedRounds({
-                        round1: false,
-                        round2: false,
-                        round3: false
+                        round2: false
                     });
 
                     // Refresh team data to get updated resultsAnnounced status
@@ -799,7 +733,7 @@ const AdminPage = () => {
 
     const handleAnnounceResults = async (roundNumber) => {
         try {
-            if (window.confirm(`Are you sure you want to announce Round ${roundNumber} results? This will make the results visible to all teams.`)) {
+            if (window.confirm(`Are you sure you want to announce Round ${roundNumber} results? This will make Round 3 accessible to selected teams only.`)) {
                 setSelectionLoading(true);
 
                 const response = await adminApiCall('/admin/announceResults', {
@@ -808,7 +742,7 @@ const AdminPage = () => {
                 });
 
                 if (response.success) {
-                    alert(`Round ${roundNumber} results have been announced successfully! Teams can now see their updated status.`);
+                    alert(`Round ${roundNumber} results have been announced successfully! Selected teams can now access Round 3.`);
 
                     // Lock the button for this round
                     setAnnouncedRounds(prev => ({
@@ -883,32 +817,12 @@ const AdminPage = () => {
             </div>
 
             {/* Round Result Announcements */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {/* Round 1 Results Announcement */}
-                <div className="bg-gradient-to-br from-green-600/20 to-green-800/20 backdrop-blur-sm border border-green-400/30 rounded-xl p-6 shadow-xl">
-                    <div className="mb-4">
-                        <h3 className="text-xl font-bold text-white">Round 1 Results</h3>
-                        <p className="text-gray-300 text-sm">Aptitude Test</p>
-                    </div>
-                    <button
-                        onClick={() => handleAnnounceResults(1)}
-                        disabled={selectionLoading || announcedRounds.round1}
-                        className={`w-full font-semibold py-3 px-6 rounded-lg transition-all duration-500 transform shadow-xl ${announcedRounds.round1
-                            ? 'bg-gray-500 cursor-not-allowed'
-                            : 'bg-gradient-to-r from-green-500 via-green-600 to-green-700 hover:from-green-600 hover:via-green-700 hover:to-green-800 hover:scale-105 glow-green'
-                            }`}
-                    >
-                        {selectionLoading ? 'Processing...' :
-                            announcedRounds.round1 ? 'Round 1 Results Announced ✓' :
-                                'Announce Round 1 Results'}
-                    </button>
-                </div>
-
+            <div className="flex justify-center">
                 {/* Round 2 Results Announcement */}
-                <div className="bg-gradient-to-br from-purple-600/20 to-purple-800/20 backdrop-blur-sm border border-purple-400/30 rounded-xl p-6 shadow-xl">
+                <div className="bg-gradient-to-br from-purple-600/20 to-purple-800/20 backdrop-blur-sm border border-purple-400/30 rounded-xl p-6 shadow-xl w-full max-w-md">
                     <div className="mb-4">
                         <h3 className="text-xl font-bold text-white">Round 2 Results</h3>
-                        <p className="text-gray-300 text-sm">Coding Challenge</p>
+                        <p className="text-gray-300 text-sm">Announce results to open Round 3 for selected teams</p>
                     </div>
                     <button
                         onClick={() => handleAnnounceResults(2)}
@@ -921,26 +835,6 @@ const AdminPage = () => {
                         {selectionLoading ? 'Processing...' :
                             announcedRounds.round2 ? 'Round 2 Results Announced ✓' :
                                 'Announce Round 2 Results'}
-                    </button>
-                </div>
-
-                {/* Round 3 Results Announcement */}
-                <div className="bg-gradient-to-br from-purple-600/20 to-purple-800/20 backdrop-blur-sm border border-purple-400/30 rounded-xl p-6 shadow-xl">
-                    <div className="mb-4">
-                        <h3 className="text-xl font-bold text-white">Round 3 Results</h3>
-                        <p className="text-gray-300 text-sm">Final Challenge</p>
-                    </div>
-                    <button
-                        onClick={() => handleAnnounceResults(3)}
-                        disabled={selectionLoading || announcedRounds.round3}
-                        className={`w-full font-semibold py-3 px-6 rounded-lg transition-all duration-500 transform shadow-xl ${announcedRounds.round3
-                            ? 'bg-gray-500 cursor-not-allowed'
-                            : 'bg-gradient-to-r from-purple-500 via-purple-600 to-purple-700 hover:from-purple-600 hover:via-purple-700 hover:to-purple-800 hover:scale-105 glow-purple'
-                            }`}
-                    >
-                        {selectionLoading ? 'Processing...' :
-                            announcedRounds.round3 ? 'Round 3 Results Announced ✓' :
-                                'Announce Round 3 Results'}
                     </button>
                 </div>
             </div>
@@ -1077,31 +971,19 @@ const AdminPage = () => {
             </div>
 
 
-            {/* Round Count Boxes */}
-            <div className="grid grid-cols-1 md:grid-cols-6 gap-4 mb-8">
+            {/* Team Status Summary */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
                 <div className="bg-gradient-to-br from-blue-600/20 to-blue-800/20 backdrop-blur-sm border border-blue-400/30 rounded-xl p-4 text-center">
                     <p className="text-sm text-gray-300 mb-1">Total Teams</p>
                     <p className="text-3xl font-bold text-white">{teamManagementData?.stats?.totalTeams || 0}</p>
                 </div>
-                <div className="bg-gradient-to-br from-green-600/20 to-green-800/20 backdrop-blur-sm border border-green-400/30 rounded-xl p-4 text-center">
-                    <p className="text-sm text-gray-300 mb-1">Registered</p>
-                    <p className="text-3xl font-bold text-white">{teamManagementData?.stats?.registered || 0}</p>
-                </div>
-                <div className="bg-gradient-to-br from-purple-600/20 to-purple-800/20 backdrop-blur-sm border border-purple-400/30 rounded-xl p-4 text-center">
-                    <p className="text-sm text-gray-300 mb-1">Round 2</p>
-                    <p className="text-3xl font-bold text-white">{teamManagementData?.stats?.round2 || 0}</p>
-                </div>
-                <div className="bg-gradient-to-br from-orange-600/20 to-orange-800/20 backdrop-blur-sm border border-orange-400/30 rounded-xl p-4 text-center">
-                    <p className="text-sm text-gray-300 mb-1">Round 3</p>
-                    <p className="text-3xl font-bold text-white">{teamManagementData?.stats?.round3 || 0}</p>
-                </div>
-                <div className="bg-gradient-to-br from-red-600/20 to-red-800/20 backdrop-blur-sm border border-red-400/30 rounded-xl p-4 text-center">
-                    <p className="text-sm text-gray-300 mb-1">Eliminated</p>
-                    <p className="text-3xl font-bold text-white">{teamManagementData?.stats?.eliminated || 0}</p>
-                </div>
                 <div className="bg-gradient-to-br from-emerald-600/20 to-emerald-800/20 backdrop-blur-sm border border-emerald-400/30 rounded-xl p-4 text-center">
                     <p className="text-sm text-gray-300 mb-1">Selected</p>
                     <p className="text-3xl font-bold text-white">{teamManagementData?.stats?.selected || 0}</p>
+                </div>
+                <div className="bg-gradient-to-br from-red-600/20 to-red-800/20 backdrop-blur-sm border border-red-400/30 rounded-xl p-4 text-center">
+                    <p className="text-sm text-gray-300 mb-1">Not Selected</p>
+                    <p className="text-3xl font-bold text-white">{(teamManagementData?.stats?.totalTeams || 0) - (teamManagementData?.stats?.selected || 0)}</p>
                 </div>
             </div>
 
@@ -1127,12 +1009,8 @@ const AdminPage = () => {
                             className="w-full px-4 py-3 bg-white/20 border border-white/30 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                         >
                             <option value="all">All Teams</option>
-                            <option value="Registered">Registered</option>
-                            <option value="Round1">Round 1</option>
-                            <option value="Round2">Round 2</option>
-                            <option value="Round3">Round 3</option>
-                            <option value="Eliminated">Eliminated</option>
                             <option value="Selected">Selected</option>
+                            <option value="Not Selected">Not Selected</option>
                         </select>
                     </div>
                 </div>
@@ -1144,7 +1022,7 @@ const AdminPage = () => {
                     <div>
                         <h3 className="text-xl font-bold text-white mb-2">Team Selection</h3>
                         <p className="text-gray-300 text-sm">
-                            Select teams to advance to the next round. Selected teams will advance, unselected teams will be eliminated.
+                            Select teams for Round 3 access. Only selected teams will be able to participate in Round 3.
                         </p>
                         <p className="text-sm text-blue-300 mt-1">
                             {selectedTeams.length} / {getEligibleTeamsForAdvancement().length} selected
@@ -1168,7 +1046,7 @@ const AdminPage = () => {
                             disabled={selectedTeams.length === 0 || selectionLoading}
                             className="bg-green-600 hover:bg-green-700 disabled:bg-gray-600 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg transition-colors text-sm"
                         >
-                            {selectionLoading ? 'Processing...' : `Advance ${selectedTeams.length} Teams`}
+                            {selectionLoading ? 'Processing...' : `Select ${selectedTeams.length} Teams`}
                         </button>
                     </div>
                 </div>
@@ -1181,8 +1059,8 @@ const AdminPage = () => {
                         <thead className="bg-white/10">
                             <tr>
                                 <th className="px-6 py-4 text-left text-white font-semibold">Team Name</th>
-                                <th className="px-6 py-4 text-left text-white font-semibold">Current Status</th>
-                                <th className="px-6 py-4 text-left text-white font-semibold">Next Round Eligibility</th>
+                                <th className="px-6 py-4 text-left text-white font-semibold">Status</th>
+                                <th className="px-6 py-4 text-left text-white font-semibold">Select for Round 3</th>
                                 <th className="px-6 py-4 text-left text-white font-semibold">Score</th>
                                 <th className="px-6 py-4 text-left text-white font-semibold">Reset</th>
                             </tr>
@@ -1195,7 +1073,12 @@ const AdminPage = () => {
                                         team.members?.member1?.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
                                         team.members?.member2?.name.toLowerCase().includes(searchTerm.toLowerCase());
 
-                                    const matchesStatus = statusFilter === 'all' || team.competitionStatus === statusFilter;
+                                    let matchesStatus = true;
+                                    if (statusFilter === 'Selected') {
+                                        matchesStatus = team.competitionStatus === 'Selected';
+                                    } else if (statusFilter === 'Not Selected') {
+                                        matchesStatus = team.competitionStatus !== 'Selected';
+                                    }
 
                                     return matchesSearch && matchesStatus;
                                 })
@@ -1220,30 +1103,25 @@ const AdminPage = () => {
                                             </div>
                                         </td>
                                         <td className="px-6 py-4">
-                                            <span className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(team.competitionStatus)}`}>
-                                                {getStatusText(team.competitionStatus)}
+                                            <span className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(team.competitionStatus === 'Selected' ? 'Selected' : 'Not Selected')}`}>
+                                                {getStatusText(team.competitionStatus === 'Selected' ? 'Selected' : 'Not Selected')}
                                             </span>
                                         </td>
                                         <td className="px-6 py-4">
-                                            {team.competitionStatus !== 'Eliminated' && team.competitionStatus !== 'Selected' ? (
-                                                <div className="flex items-center">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={selectedTeams.includes(team._id)}
-                                                        onChange={() => handleTeamSelection(team._id)}
-                                                        className="w-5 h-5 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500"
-                                                    />
-                                                    <span className="ml-2 text-sm text-gray-300">Select</span>
-                                                </div>
-                                            ) : (
-                                                <span className="text-gray-500 text-sm">–</span>
-                                            )}
+                                            <div className="flex items-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={selectedTeams.includes(team._id)}
+                                                    onChange={() => handleTeamSelection(team._id)}
+                                                    className="w-5 h-5 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500"
+                                                />
+                                                <span className="ml-2 text-sm text-gray-300">Select</span>
+                                            </div>
                                         </td>
                                         <td className="px-6 py-4">
                                             <div className="text-center">
                                                 <p className="text-white font-bold text-xl">{team.scores?.total || 0}</p>
                                                 <div className="flex justify-center space-x-2 text-xs text-gray-300">
-                                                    <span>R1: {team.scores?.round1 || 0}</span>
                                                     <span>R2: {team.scores?.round2 || 0}</span>
                                                     <span>R3: {team.scores?.round3 || 0}</span>
                                                 </div>
@@ -1294,7 +1172,12 @@ const AdminPage = () => {
                         team.members?.member1?.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
                         team.members?.member2?.name.toLowerCase().includes(searchTerm.toLowerCase());
 
-                    const matchesStatus = statusFilter === 'all' || team.competitionStatus === statusFilter;
+                    let matchesStatus = true;
+                    if (statusFilter === 'Selected') {
+                        matchesStatus = team.competitionStatus === 'Selected';
+                    } else if (statusFilter === 'Not Selected') {
+                        matchesStatus = team.competitionStatus !== 'Selected';
+                    }
 
                     return matchesSearch && matchesStatus;
                 }).length === 0 && (
@@ -1447,24 +1330,12 @@ const AdminPage = () => {
                                                                 </div>
                                                             </div>
                                                         </div>
-                                                        <div className="space-y-2">
+                                                        <div className="space-y-1">
                                                             {questionResults.sort((a, b) => a.blockIndex - b.blockIndex).map((result, blockIndex) => (
-                                                                <div key={blockIndex} className={`p-3 rounded ${result.isCorrect ? 'bg-green-900/30 border-l-2 border-green-500' : 'bg-red-900/30 border-l-2 border-red-500'}`}>
-                                                                    <div className="flex items-center justify-between mb-1">
-                                                                        <span className="text-xs text-gray-400 font-semibold">
-                                                                            Block {result.blockIndex + 1}
-                                                                        </span>
-                                                                        <div className="flex items-center gap-2">
-                                                                            {result.isCorrect ? (
-                                                                                <span className="text-green-400 text-xs">✅ Correct</span>
-                                                                            ) : (
-                                                                                <span className="text-red-400 text-xs">❌ Incorrect</span>
-                                                                            )}
-                                                                        </div>
-                                                                    </div>
-                                                                    <pre className="text-sm font-mono overflow-x-auto whitespace-pre-wrap leading-relaxed">
-                                                                        <span className={result.isCorrect ? 'text-green-300' : 'text-red-300'}>
-                                                                            {result.selectedAnswer}
+                                                                <div key={blockIndex} className={`p-2 rounded ${result.isCorrect ? 'bg-green-600/20 border border-green-500' : 'bg-red-600/20 border border-red-500'}`}>
+                                                                    <pre className="text-sm font-mono overflow-x-auto whitespace-pre-wrap leading-tight">
+                                                                        <span className={result.isCorrect ? 'text-green-100' : 'text-red-100'}>
+                                                                            {result.selectedAnswer || 'No answer provided'}
                                                                         </span>
                                                                     </pre>
                                                                 </div>
@@ -1620,12 +1491,19 @@ const AdminPage = () => {
                                                     <div className="text-blue-400">
                                                         Rank: <span className="font-bold text-white">#{rank}</span>
                                                     </div>
+                                                    <div className={`text-xs px-2 py-1 rounded-full ${team.round3Completed ? 'bg-green-600 text-white' : 'bg-gray-600 text-gray-300'}`}>
+                                                        {team.round3Completed ? 'Completed' : 'Not Started'}
+                                                    </div>
                                                 </div>
                                                 <button
                                                     onClick={() => handleViewPrograms(team)}
-                                                    className="bg-purple-600 hover:bg-purple-700 text-white font-semibold py-1.5 px-3 rounded-md text-sm transition duration-200"
+                                                    disabled={!team.round3Completed}
+                                                    className={`font-semibold py-1.5 px-3 rounded-md text-sm transition duration-200 ${team.round3Completed
+                                                        ? 'bg-purple-600 hover:bg-purple-700 text-white'
+                                                        : 'bg-gray-600 text-gray-400 cursor-not-allowed'
+                                                        }`}
                                                 >
-                                                    View Program
+                                                    {team.round3Completed ? 'View Program' : 'No Data'}
                                                 </button>
                                             </div>
                                         </div>

@@ -14,7 +14,6 @@ const TeamPage = () => {
   const [teamName, setTeamName] = useState('')
   const [teamData, setTeamData] = useState(null)
   const [rounds, setRounds] = useState({
-    round1: { status: 'pending', result: null, score: null },
     round2: { status: 'locked', result: null, score: null },
     round3: { status: 'locked', result: null, score: null }
   })
@@ -58,41 +57,58 @@ const TeamPage = () => {
         if (!teamData || JSON.stringify(team) !== JSON.stringify(teamData)) {
           setTeamData(team)
 
+          // Debug: Log team data to check round3Completed field
+          console.log('🔍 Team data received:', {
+            teamId: team._id,
+            teamName: team.teamName,
+            competitionStatus: team.competitionStatus,
+            round3Completed: team.round3Completed,
+            resultsAnnounced: team.resultsAnnounced,
+            isQuizCompleted: team.isQuizCompleted,
+            round3Score: team.round3Score,
+            round3Time: team.round3Time
+          })
+
+
           // Determine round statuses based on competition status and results announcement
           const updatedRounds = {
-            round1: {
-              status: team.competitionStatus === 'Registered' ? 'pending' :
-                team.competitionStatus === 'Round1' ? 'available' :
-                  ['Round2', 'Round3', 'Selected', 'Eliminated'].includes(team.competitionStatus) ? 'completed' : 'locked',
-              result: (team.resultsAnnounced && team.competitionStatus !== 'Registered' && team.competitionStatus !== 'Round1') ?
-                (['Round2', 'Round3', 'Selected'].includes(team.competitionStatus) ? true : false) : null,
-              score: team.scores?.round1 || null,
-              announced: team.resultsAnnounced || false,
-              qualified: (team.resultsAnnounced && team.competitionStatus !== 'Registered' && team.competitionStatus !== 'Round1') ?
-                (['Round2', 'Round3', 'Selected'].includes(team.competitionStatus) ? true : false) : null
-            },
             round2: {
               status: team.competitionStatus === 'Round2' ? 'available' :
-                team.competitionStatus === 'Round3' && !team.resultsAnnounced ? 'completed' :
-                  team.competitionStatus === 'Round3' && team.resultsAnnounced ? 'completed' :
+                team.isQuizCompleted && !team.resultsAnnounced ? 'submitted' :
+                  team.isQuizCompleted && team.resultsAnnounced ? 'completed' :
                     team.competitionStatus === 'Selected' ? 'completed' :
-                      team.competitionStatus === 'Eliminated' ? 'completed' : 'locked',
-              result: (team.resultsAnnounced && team.competitionStatus !== 'Round2') ?
+                      team.competitionStatus === 'Eliminated' ? 'completed' : 'available', // Round 2 is always available
+              result: (team.resultsAnnounced && team.isQuizCompleted) ?
                 (['Round3', 'Selected'].includes(team.competitionStatus) ? true : false) : null,
               score: team.scores?.round2 || null,
               announced: team.resultsAnnounced || false,
-              qualified: (team.resultsAnnounced && team.competitionStatus !== 'Round2') ?
+              qualified: (team.resultsAnnounced && team.isQuizCompleted) ?
                 (['Round3', 'Selected'].includes(team.competitionStatus) ? true : false) : null
             },
             round3: {
-              status: team.competitionStatus === 'Round3' ? 'available' :
-                team.competitionStatus === 'Selected' ? 'completed' :
-                  team.competitionStatus === 'Eliminated' ? 'completed' : 'locked',
-              result: (team.resultsAnnounced && team.competitionStatus !== 'Round3') ?
+              status: (() => {
+                const status = team.competitionStatus === 'Round3' ? 'available' :
+                  team.round3Completed && !team.resultsAnnounced ? 'submitted' :
+                    team.round3Completed && team.resultsAnnounced ? 'completed' :
+                      team.competitionStatus === 'Selected' ? 'available' :
+                        team.competitionStatus === 'Eliminated' ? 'completed' :
+                          team.resultsAnnounced ? 'available' : 'locked';
+
+                // Debug: Log Round 3 status determination
+                console.log('🎯 Round 3 status determination:', {
+                  competitionStatus: team.competitionStatus,
+                  round3Completed: team.round3Completed,
+                  resultsAnnounced: team.resultsAnnounced,
+                  determinedStatus: status
+                });
+
+                return status;
+              })(),
+              result: (team.resultsAnnounced && team.round3Completed) ?
                 (team.competitionStatus === 'Selected' ? true : false) : null,
               score: team.scores?.round3 || null,
               announced: team.resultsAnnounced || false,
-              qualified: (team.resultsAnnounced && team.competitionStatus !== 'Round3') ?
+              qualified: (team.resultsAnnounced && team.round3Completed) ?
                 (team.competitionStatus === 'Selected' ? true : false) : null
             }
           }
@@ -146,10 +162,7 @@ const TeamPage = () => {
 
   const handleStartRound = (roundNumber) => {
     console.log(`Starting Round ${roundNumber}`)
-    if (roundNumber === 1) {
-      // Round 1 is offline - navigate to aptitude page
-      navigate('/aptitude')
-    } else if (roundNumber === 2) {
+    if (roundNumber === 2) {
       // Round 2 requires authentication code
       setVerificationRound(2)
       setShowCodeVerification(true)
@@ -223,22 +236,28 @@ const TeamPage = () => {
         } else {
           return `Round ${roundNumber} completed. Waiting for results to be announced.`
         }
-      case 'available':
-        if (roundNumber === 1) {
-          return `You are in Round 1. Please complete your task.`
-        } else if (roundNumber === 2) {
-          return `You are in Round 2. Please complete your task.`
-        } else {
-          return `You are in Round 3. Please complete your task.`
-        }
-      case 'locked':
-        return `Locked. Complete previous round to unlock.`
-      case 'pending':
-        if (roundNumber === 1) {
-          return `You are registered. Waiting for Round 1 to start.`
+      case 'submitted':
+        if (roundNumber === 2) {
+          return `Your Round 2 submission has been received successfully! Please wait for results to be announced.`
         } else {
           return `Round ${roundNumber} completed. Waiting for results to be announced.`
         }
+      case 'available':
+        if (roundNumber === 2) {
+          return `Round 2 is available. You can start anytime.`
+        } else if (roundNumber === 3) {
+          return `Round 3 is now available. You can start the final challenge.`
+        } else {
+          return `You are in Round ${roundNumber}. Please complete your task.`
+        }
+      case 'locked':
+        if (roundNumber === 3) {
+          return `Round 3 is locked. Complete Round 2 and wait for results to be announced.`
+        } else {
+          return `Locked. Complete previous round to unlock.`
+        }
+      case 'pending':
+        return `Round ${roundNumber} completed. Waiting for results to be announced.`
       default:
         return "Round information not available"
     }
@@ -275,35 +294,6 @@ const TeamPage = () => {
     )
   }
 
-  if (teamData?.competitionStatus === 'Selected') {
-    return (
-      <div className='bg-gradient-to-br from-purple-900 via-green-900 to-indigo-900 font-sans antialiased min-h-screen flex items-center justify-center'>
-        <div className="text-center max-w-2xl mx-auto p-8">
-          <div className="text-8xl mb-6">🎉</div>
-          <h1 className="text-5xl font-bold text-white mb-6 bg-gradient-to-r from-white via-green-300 to-green-400 bg-clip-text text-transparent">
-            Congratulations!
-          </h1>
-          <p className="text-xl text-gray-300 mb-8">
-            You have been selected in the final round! 🎉
-          </p>
-          <div className="bg-green-600/20 border border-green-400/30 rounded-2xl p-8 shadow-2xl">
-            <p className="text-green-300 text-lg mb-4">
-              Outstanding performance! You've made it to the final selection.
-            </p>
-            <p className="text-gray-300 text-sm">
-              Further details about the next steps will be communicated soon.
-            </p>
-          </div>
-          <button
-            onClick={handleLogout}
-            className="mt-8 bg-green-600 hover:bg-green-700 text-white font-semibold py-3 px-8 rounded-2xl transition-all duration-300 hover:scale-105"
-          >
-            Logout
-          </button>
-        </div>
-      </div>
-    )
-  }
 
   if (authLoading || loading) {
     return (
@@ -344,60 +334,13 @@ const TeamPage = () => {
               <p className="text-lg text-gray-300">Complete each round to unlock the next one. Good luck!</p>
             </div>
 
-            <div className='grid grid-cols-1 lg:grid-cols-3 gap-6'>
-              {/* Round 1 */}
-              <div className={classNames('p-8 rounded-3xl text-center glass-dark shadow-2xl w-full flex flex-col justify-center items-center gap-6 transition-all duration-500 hover:scale-105 hover:glow-purple', {
-                "bg-green-600/40 border-green-400/50": rounds.round1.status === 'completed' && rounds.round1.result === true && rounds.round1.announced,
-                "bg-red-600/40 border-red-400/50": rounds.round1.status === 'completed' && rounds.round1.result === false && rounds.round1.announced,
-                "bg-orange-600/20 border-orange-400/30": rounds.round1.status === 'pending' || rounds.round1.status === 'available' || (rounds.round1.status === 'completed' && !rounds.round1.announced),
-                "bg-gray-600/20 border-gray-400/30": rounds.round1.status === 'locked'
-              })}>
-                <div className='flex flex-col items-center gap-4'>
-                  <div className="p-6 rounded-full bg-gradient-to-br from-purple-500 to-purple-600 text-white backdrop-blur-md glow-purple">
-                    <span className="text-3xl font-bold text-white">1</span>
-                  </div>
-                  <h3 className='text-2xl font-bold text-white'>Round 1: Aptitude</h3>
-                  <p className='text-sm font-medium text-gray-300 text-center leading-relaxed'>
-                    {rounds.round1.status === 'pending' ? 'You are registered. Waiting for Round 1 to start.' :
-                      rounds.round1.status === 'available' ? 'You are in Round 1. Please complete your task.' :
-                        rounds.round1.status === 'completed' && !rounds.round1.announced ? 'Round 1 completed. Waiting for results to be announced.' :
-                          rounds.round1.status === 'completed' && rounds.round1.announced ?
-                            (rounds.round1.result === true ? 'Congratulations! You qualified for Round 2! Results have been announced.' : 'Round 1 completed. Better luck next time! Results have been announced.') :
-                            'Locked. Complete previous round to unlock.'}
-                  </p>
-                </div>
-                {rounds.round1.status === 'completed' && rounds.round1.announced ? (
-                  <div className="text-center">
-                    <div className="text-white text-lg font-bold mb-1">
-                      {rounds.round1.result === true ? '✅ QUALIFIED!' : '❌ NOT QUALIFIED'}
-                    </div>
-                    <div className="text-gray-200 text-sm">
-                      Results announced
-                    </div>
-                  </div>
-                ) : rounds.round1.status === 'available' ? (
-                  <button
-                    onClick={() => handleStartRound(1)}
-                    className='bg-gradient-to-r from-purple-500 via-purple-600 to-purple-700 hover:from-purple-600 hover:via-purple-700 hover:to-purple-800 text-white font-semibold py-4 px-8 rounded-2xl transition-all duration-500 hover:scale-105 shadow-xl glow-purple'
-                  >
-                    Start Round 1
-                  </button>
-                ) : (
-                  <button
-                    disabled
-                    className='bg-gray-500/30 text-gray-400 font-semibold py-3 px-6 rounded-xl cursor-not-allowed backdrop-blur-sm border border-gray-500/30'
-                  >
-                    {rounds.round1.status === 'pending' ? 'Waiting...' : 'Locked'}
-                  </button>
-                )}
-              </div>
-
+            <div className='grid grid-cols-1 lg:grid-cols-2 gap-6'>
               {/* Round 2 */}
               <div className={classNames('p-8 rounded-3xl text-center glass-dark shadow-2xl w-full flex flex-col justify-center items-center gap-6 transition-all duration-500 hover:scale-105 hover:glow-blue', {
                 "bg-green-600/40 border-green-400/50": rounds.round2.status === 'completed' && rounds.round2.result === true && rounds.round2.announced,
                 "bg-red-600/40 border-red-400/50": rounds.round2.status === 'completed' && rounds.round2.result === false && rounds.round2.announced,
-                "bg-orange-600/20 border-orange-400/30": rounds.round2.status === 'available' || (rounds.round2.status === 'completed' && !rounds.round2.announced),
-                "bg-gray-600/20 border-gray-400/30": rounds.round2.status === 'locked'
+                "bg-blue-600/20 border-blue-400/30": rounds.round2.status === 'submitted',
+                "bg-orange-600/20 border-orange-400/30": rounds.round2.status === 'available' || (rounds.round2.status === 'completed' && !rounds.round2.announced)
               })}>
                 <div className='flex flex-col items-center gap-4'>
                   <div className="p-6 rounded-full bg-gradient-to-br from-purple-500 to-purple-600 text-white backdrop-blur-md glow-purple">
@@ -408,14 +351,7 @@ const TeamPage = () => {
                     {getRoundMessage(rounds.round2, 2)}
                   </p>
                 </div>
-                {rounds.round2.status === 'locked' ? (
-                  <button
-                    disabled
-                    className='bg-gray-500/30 text-gray-400 font-semibold py-3 px-6 rounded-xl cursor-not-allowed backdrop-blur-sm border border-gray-500/30'
-                  >
-                    Locked
-                  </button>
-                ) : rounds.round2.status === 'completed' ? (
+                {rounds.round2.status === 'completed' ? (
                   rounds.round2.announced ? (
                     <div className="text-center">
                       <div className="text-white text-lg font-bold mb-1">
@@ -435,6 +371,15 @@ const TeamPage = () => {
                       </div>
                     </div>
                   )
+                ) : rounds.round2.status === 'submitted' ? (
+                  <div className="text-center">
+                    <div className="text-green-300 text-lg font-bold mb-1">
+                      ✅ Submission Received
+                    </div>
+                    <div className="text-gray-300 text-sm">
+                      Please wait for results to be announced
+                    </div>
+                  </div>
                 ) : (
                   <button
                     onClick={() => handleStartRound(2)}
@@ -449,6 +394,7 @@ const TeamPage = () => {
               <div className={classNames('p-8 rounded-3xl text-center glass-dark shadow-2xl w-full flex flex-col justify-center items-center gap-6 transition-all duration-500 hover:scale-105 hover:glow-purple', {
                 "bg-green-600/40 border-green-400/50": rounds.round3.status === 'completed' && rounds.round3.result === true && rounds.round3.announced,
                 "bg-red-600/40 border-red-400/50": rounds.round3.status === 'completed' && rounds.round3.result === false && rounds.round3.announced,
+                "bg-blue-600/20 border-blue-400/30": rounds.round3.status === 'submitted',
                 "bg-orange-600/20 border-orange-400/30": rounds.round3.status === 'available' || (rounds.round3.status === 'completed' && !rounds.round3.announced),
                 "bg-gray-600/20 border-gray-400/30": rounds.round3.status === 'locked'
               })}>
@@ -488,6 +434,15 @@ const TeamPage = () => {
                       </div>
                     </div>
                   )
+                ) : rounds.round3.status === 'submitted' ? (
+                  <div className="text-center">
+                    <div className="text-green-300 text-lg font-bold mb-1">
+                      ✅ Submission Received
+                    </div>
+                    <div className="text-gray-300 text-sm">
+                      Your Round 3 submission has been received successfully! Results will be announced soon.
+                    </div>
+                  </div>
                 ) : (
                   <button
                     onClick={() => handleStartRound(3)}

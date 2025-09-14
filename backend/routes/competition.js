@@ -212,6 +212,15 @@ const getTeamById = async (req, res) => {
             });
         }
 
+        console.log('🔍 Team data being returned:', {
+            teamId: team._id,
+            teamName: team.teamName,
+            competitionStatus: team.competitionStatus,
+            round3Completed: team.round3Completed,
+            resultsAnnounced: team.resultsAnnounced,
+            isQuizCompleted: team.isQuizCompleted
+        });
+
         res.status(200).json({
             success: true,
             data: {

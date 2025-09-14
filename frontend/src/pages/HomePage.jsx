@@ -52,29 +52,10 @@ const HomePage = () => {
                 Competition Format
               </h2>
               <p className="text-xl sm:text-2xl text-gray-300 max-w-3xl mx-auto leading-relaxed">
-                Three exciting rounds designed to test different aspects of your coding skills
+                Two exciting rounds designed to test different aspects of your coding skills
               </p>
             </div>
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Round 1 Card */}
-              <div className="group glass-dark p-8 rounded-3xl shadow-2xl transition-all duration-500 hover:scale-105 hover:glow-purple">
-                <div className="flex justify-center mb-8">
-                  <div className="p-6 rounded-full bg-gradient-to-br from-purple-500 to-purple-600 text-white backdrop-blur-md group-hover:scale-110 transition-transform duration-500 glow-purple">
-                    {/* Replace the src with your Round 1 image URL */}
-                    <img src="https://placehold.co/40x40/E9D5FF/6D28D9?text=R1" alt="Round 1 icon" className="h-12 w-12" />
-                  </div>
-                </div>
-                <h3 className="text-2xl font-bold text-white text-center mb-4">Round 1: Aptitude</h3>
-                <p className="text-gray-300 text-center mb-8 leading-relaxed">
-                  Test your logical thinking and problem-solving abilities with brain teasers and puzzles.
-                </p>
-                <div className="text-center">
-                  <span className="inline-block px-6 py-3 bg-gradient-to-r from-purple-500 to-purple-600 text-white text-sm font-bold rounded-full shadow-lg">
-                    Duration: 45 minutes
-                  </span>
-                </div>
-              </div>
-
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Round 2 Card */}
               <div className="group glass-dark p-8 rounded-3xl shadow-2xl transition-all duration-500 hover:scale-105 hover:glow-purple">
                 <div className="flex justify-center mb-8">

@@ -123,10 +123,27 @@ export const registerTeam = async (req, res) => {
 // @access  Public
 export const loginTeam = async (req, res) => {
     try {
+        // Debug logging to catch any extra data in request body
+        console.log('🔍 Login request body keys:', Object.keys(req.body));
+        console.log('🔍 Login request body:', JSON.stringify(req.body, null, 2));
+
         const { teamName, password } = req.body;
+
+        // Validate that we only have expected fields
+        const allowedFields = ['teamName', 'password'];
+        const extraFields = Object.keys(req.body).filter(key => !allowedFields.includes(key));
+        if (extraFields.length > 0) {
+            console.log('⚠️  Extra fields detected in login request:', extraFields);
+        }
 
         // Find team and include password
         const team = await Team.findByCredentials(teamName, password);
+
+        // Safety check: Ensure resultsAnnounced is a boolean before saving
+        if (typeof team.resultsAnnounced !== 'boolean') {
+            console.log('⚠️  Fixing invalid resultsAnnounced value before save:', team.resultsAnnounced);
+            team.resultsAnnounced = false;
+        }
 
         // Update last login
         team.lastLogin = new Date();

@@ -199,8 +199,22 @@ teamSchema.index({ teamName: 1 }, { unique: true });
 teamSchema.index({ 'members.member1.email': 1 });
 teamSchema.index({ 'members.member2.email': 1 });
 
-// Pre-save middleware to hash password
+// Pre-save middleware to hash password and validate resultsAnnounced
 teamSchema.pre('save', async function (next) {
+    // Debug logging for resultsAnnounced field
+    if (this.isModified('resultsAnnounced')) {
+        console.log('🔍 Team pre-save: resultsAnnounced modified');
+        console.log('   Team:', this.teamName);
+        console.log('   resultsAnnounced value:', this.resultsAnnounced);
+        console.log('   resultsAnnounced type:', typeof this.resultsAnnounced);
+
+        if (typeof this.resultsAnnounced !== 'boolean') {
+            console.log('❌ INVALID resultsAnnounced VALUE DETECTED!');
+            console.log('   Stack trace:', new Error().stack);
+            return next(new Error(`Invalid resultsAnnounced value: ${JSON.stringify(this.resultsAnnounced)} (type: ${typeof this.resultsAnnounced})`));
+        }
+    }
+
     // Only hash the password if it has been modified (or is new)
     if (!this.isModified('password')) return next();
 
@@ -223,6 +237,13 @@ teamSchema.methods.comparePassword = async function (candidatePassword) {
 teamSchema.methods.getPublicProfile = function () {
     const teamObject = this.toObject();
     delete teamObject.password;
+
+    // Safety check: Ensure resultsAnnounced is a boolean
+    if (typeof teamObject.resultsAnnounced !== 'boolean') {
+        console.log('⚠️  Fixing invalid resultsAnnounced in getPublicProfile:', teamObject.resultsAnnounced);
+        teamObject.resultsAnnounced = false;
+    }
+
     return teamObject;
 };
 
@@ -232,6 +253,14 @@ teamSchema.statics.findByCredentials = async function (teamName, password) {
 
     if (!team) {
         throw new Error('Invalid team name or password');
+    }
+
+    // Safety check: Fix resultsAnnounced if it's invalid
+    if (typeof team.resultsAnnounced !== 'boolean') {
+        console.log('⚠️  Fixing invalid resultsAnnounced in findByCredentials:', team.resultsAnnounced);
+        team.resultsAnnounced = false;
+        // Save the fix immediately
+        await team.save();
     }
 
     const isMatch = await team.comparePassword(password);
@@ -250,6 +279,27 @@ teamSchema.pre('save', function (next) {
     } else {
         next();
     }
+});
+
+// Pre-update middleware to catch invalid resultsAnnounced values
+teamSchema.pre(['updateOne', 'updateMany', 'findByIdAndUpdate', 'findOneAndUpdate'], function (next) {
+    const update = this.getUpdate();
+
+    if (update && update.resultsAnnounced !== undefined) {
+        console.log('🔍 Team pre-update: resultsAnnounced being updated');
+        console.log('   Update operation:', this.op);
+        console.log('   resultsAnnounced value:', update.resultsAnnounced);
+        console.log('   resultsAnnounced type:', typeof update.resultsAnnounced);
+
+        if (typeof update.resultsAnnounced !== 'boolean') {
+            console.log('❌ INVALID resultsAnnounced VALUE IN UPDATE!');
+            console.log('   Full update object:', JSON.stringify(update, null, 2));
+            console.log('   Stack trace:', new Error().stack);
+            return next(new Error(`Invalid resultsAnnounced value in update: ${JSON.stringify(update.resultsAnnounced)} (type: ${typeof update.resultsAnnounced})`));
+        }
+    }
+
+    next();
 });
 
 const Team = mongoose.model('Team', teamSchema);

@@ -27,7 +27,12 @@ const AdminPage = ({ onGoBack }) => {
       return { program: "No program data available for this question.", hasErrors: false };
     }
 
-    const question = questionsData.questions[questionIndex];
+    // Get the question order for this team
+    const teamOrder = questionsData.questionOrders.find(order => order.orderId === team.round3QuestionOrder);
+    const orderedQuestionIds = teamOrder ? teamOrder.questionIds : [1, 2, 3, 4, 5];
+    const actualQuestionId = orderedQuestionIds[questionIndex];
+
+    const question = questionsData.questions.find(q => q.id === actualQuestionId);
     if (!question) {
       return { program: "Question not found.", hasErrors: false };
     }
@@ -42,6 +47,7 @@ const AdminPage = ({ onGoBack }) => {
         const selectedAnswer = team.round3QuestionResults.find(
           result => result.questionIndex === questionIndex && result.blockIndex === blockIndex
         );
+
 
         if (selectedAnswer && selectedAnswer.selectedAnswer) {
           const isCorrect = selectedAnswer.isCorrect;
@@ -426,6 +432,7 @@ const QuestionComponent = ({ question, questionIndex, selectedAnswers, onAnswerC
 const Round3Page = () => {
   const navigate = useNavigate();
   const [teamName, setTeamName] = useState('');
+  const [teamId, setTeamId] = useState('');
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [selectedAnswers, setSelectedAnswers] = useState({});
   const [questionTimes, setQuestionTimes] = useState({});
@@ -442,12 +449,13 @@ const Round3Page = () => {
 
   const questions = questionsData.questions;
 
-  // Get team name from localStorage
+  // Get team data from localStorage
   useEffect(() => {
     const storedTeam = localStorage.getItem('hustle_team');
     if (storedTeam) {
       const teamData = JSON.parse(storedTeam);
       setTeamName(teamData.teamName || 'Unknown Team');
+      setTeamId(teamData._id || '');
     }
   }, []);
 
@@ -645,6 +653,7 @@ const Round3Page = () => {
 
     try {
       await competitionService.submitRound3({
+        teamId: teamId,
         score: currentScore,
         timeTaken: totalTimeTaken,
         selectedProgram: selectedProgram,
@@ -689,6 +698,7 @@ const Round3Page = () => {
             timeTaken: questionTime
           });
 
+
           if (selectedAnswer) {
             selectedProgram += selectedAnswer.code + '\n';
           }
@@ -710,7 +720,17 @@ const Round3Page = () => {
     const totalTimeTaken = Math.floor((Date.now() - startTime) / 1000);
 
     try {
-      await competitionService.submitRound3({
+      console.log('🚀 Submitting Round 3 data:', {
+        teamId: teamId,
+        score: newScore,
+        timeTaken: totalTimeTaken,
+        selectedProgram: selectedProgram.substring(0, 100) + '...',
+        questionOrder: questionOrder.orderId,
+        questionOrderName: questionOrder.name
+      });
+
+      const response = await competitionService.submitRound3({
+        teamId: teamId,
         score: newScore,
         timeTaken: totalTimeTaken,
         selectedProgram: selectedProgram,
@@ -720,6 +740,7 @@ const Round3Page = () => {
         individualQuestionScores: individualQuestionScores
       });
 
+      console.log('✅ Round 3 submission response:', response);
       setFeedbackMessage('Your responses have been successfully submitted!');
     } catch (error) {
       console.error('Error saving score:', error);
@@ -881,30 +902,13 @@ const Round3Page = () => {
               </div>
               <div className="flex justify-center gap-4">
                 <button
-                  onClick={async () => {
-                    // Update team status to Completed
-                    try {
-                      const response = await fetch('http://localhost:5001/api/competition/team/status', {
-                        method: 'PATCH',
-                        headers: {
-                          'Content-Type': 'application/json',
-                          'Authorization': `Bearer ${localStorage.getItem('hustle_token')}`
-                        },
-                        body: JSON.stringify({
-                          competitionStatus: 'Round3'
-                        })
-                      });
-                      if (!response.ok) {
-                        console.error('Error updating team status:', response.statusText);
-                      }
-                    } catch (error) {
-                      console.error('Error updating team status:', error);
-                    }
+                  onClick={() => {
+                    // Navigate back to team page - Round 3 submission already updated the team data
                     navigate('/team');
                   }}
                   className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-full transition duration-300 transform hover:scale-105"
                 >
-                  Go Back to Home Page
+                  Go Back to Team Page
                 </button>
               </div>
             </div>
